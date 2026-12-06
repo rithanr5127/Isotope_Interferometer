@@ -1,6 +1,6 @@
 /* ==========================================================================
    G0692: ISOTOPE INTERFEROMETER
-   Phase 01 — Project Foundation & Game Architecture
+   Phase 02 — Premium Main Menu, Cyclotron Atmosphere & Interface System
    Pure Vanilla JavaScript (ES6+), Zero External Dependencies
    ========================================================================== */
 
@@ -14,8 +14,8 @@
     meta: Object.freeze({
       id: 'G0692',
       title: 'ISOTOPE INTERFEROMETER',
-      version: '0.1.0',
-      phase: 1
+      version: '0.2.0',
+      phase: 2
     }),
     display: Object.freeze({
       logicalWidth: 1280,
@@ -61,18 +61,33 @@
     }),
     particles: Object.freeze({
       maxCount: 160,
-      ambientTargetCount: 44,
+      ambientTargetHigh: 48,
+      ambientTargetBalanced: 26,
       ambientSpawnRate: 14,
       burstCount: 12
     }),
+    facility: Object.freeze({
+      starCapacity: 96,
+      starCountHigh: 96,
+      starCountBalanced: 44,
+      cyclotronRadius: 235
+    }),
     audio: Object.freeze({
-      masterGain: 0.14,
+      maxMasterGain: 0.20,
       baseFreqHz: 220
+    }),
+    storageKey: 'g0692_settings_v1',
+    defaultSettings: Object.freeze({
+      audioEnabled: true,
+      masterVolume: 70,
+      fxQuality: 'high',
+      showGrid: true,
+      reducedMotion: false
     })
   });
 
   /* ------------------------------------------------------------------------
-     2. MATH & UTILITY HELPERS
+     2. MATH & STORAGE HELPERS
      ------------------------------------------------------------------------ */
   const MathUtil = Object.freeze({
     clamp(value, min, max) {
@@ -100,11 +115,48 @@
     }
   });
 
+  const SettingsStore = Object.freeze({
+    load() {
+      const defaults = { ...CONFIG.defaultSettings };
+      try {
+        if (!globalScope.localStorage) {
+          return defaults;
+        }
+        const raw = globalScope.localStorage.getItem(CONFIG.storageKey);
+        if (!raw) {
+          return defaults;
+        }
+        const parsed = JSON.parse(raw);
+        return {
+          audioEnabled: typeof parsed.audioEnabled === 'boolean' ? parsed.audioEnabled : defaults.audioEnabled,
+          masterVolume: typeof parsed.masterVolume === 'number'
+            ? MathUtil.clamp(Math.round(parsed.masterVolume), 0, 100)
+            : defaults.masterVolume,
+          fxQuality: parsed.fxQuality === 'balanced' ? 'balanced' : 'high',
+          showGrid: typeof parsed.showGrid === 'boolean' ? parsed.showGrid : defaults.showGrid,
+          reducedMotion: typeof parsed.reducedMotion === 'boolean' ? parsed.reducedMotion : defaults.reducedMotion
+        };
+      } catch (_) {
+        return defaults;
+      }
+    },
+    save(settings) {
+      try {
+        if (globalScope.localStorage) {
+          globalScope.localStorage.setItem(CONFIG.storageKey, JSON.stringify(settings));
+        }
+      } catch (_) {
+        // Storage may be restricted in private/sandboxed browsing modes
+      }
+    }
+  });
+
   /* ------------------------------------------------------------------------
      3. STATE MANAGEMENT ARCHITECTURE
      ------------------------------------------------------------------------ */
   const GamePhase = Object.freeze({
     BOOT: 'boot',
+    MENU: 'menu',
     READY: 'ready',
     RUNNING: 'running',
     PAUSED: 'paused',
@@ -113,11 +165,12 @@
   });
 
   const VALID_TRANSITIONS = Object.freeze({
-    [GamePhase.BOOT]: [GamePhase.READY, GamePhase.ERROR, GamePhase.DESTROYED],
-    [GamePhase.READY]: [GamePhase.RUNNING, GamePhase.PAUSED, GamePhase.ERROR, GamePhase.DESTROYED],
-    [GamePhase.RUNNING]: [GamePhase.PAUSED, GamePhase.READY, GamePhase.ERROR, GamePhase.DESTROYED],
-    [GamePhase.PAUSED]: [GamePhase.RUNNING, GamePhase.READY, GamePhase.ERROR, GamePhase.DESTROYED],
-    [GamePhase.ERROR]: [GamePhase.BOOT, GamePhase.READY, GamePhase.DESTROYED],
+    [GamePhase.BOOT]: [GamePhase.MENU, GamePhase.READY, GamePhase.ERROR, GamePhase.DESTROYED],
+    [GamePhase.MENU]: [GamePhase.RUNNING, GamePhase.READY, GamePhase.ERROR, GamePhase.DESTROYED],
+    [GamePhase.READY]: [GamePhase.MENU, GamePhase.RUNNING, GamePhase.PAUSED, GamePhase.ERROR, GamePhase.DESTROYED],
+    [GamePhase.RUNNING]: [GamePhase.MENU, GamePhase.PAUSED, GamePhase.READY, GamePhase.ERROR, GamePhase.DESTROYED],
+    [GamePhase.PAUSED]: [GamePhase.MENU, GamePhase.RUNNING, GamePhase.READY, GamePhase.ERROR, GamePhase.DESTROYED],
+    [GamePhase.ERROR]: [GamePhase.BOOT, GamePhase.MENU, GamePhase.READY, GamePhase.DESTROYED],
     [GamePhase.DESTROYED]: [GamePhase.BOOT]
   });
 
@@ -130,12 +183,15 @@
     _createInitialState() {
       return {
         phase: GamePhase.BOOT,
+        activeMenuPanel: 'home',
+        selectedChamberIndex: 0,
         elapsedTime: 0,
         frameCount: 0,
         fps: 0,
         frameTimeMs: 0,
         audioMuted: false,
         lastError: null,
+        settings: SettingsStore.load(),
         viewport: {
           cssWidth: 0,
           cssHeight: 0,
@@ -151,6 +207,9 @@
           samplePhase: 0,
           phaseDelta: 0,
           visibility: 1,
+          cyclotronAngle: 0,
+          parallaxX: 0,
+          parallaxY: 0,
           probeRayHit: null
         },
         chamber: {
@@ -405,40 +464,103 @@
         height: h - pad * 2
       });
 
-      return [
-        Object.freeze({
+      const defs = [
+        {
           id: 'chamber-00',
           code: 'CHAMBER 00',
           name: 'CALIBRATION BENCH',
-          benchRect: benchRect,
-          emitterOrigin: Object.freeze({ x: w * 0.5, y: h * 0.5 }),
+          sector: 'SECTOR A · BASELINE',
+          wavelengthNm: 488,
           apertureRadius: 118,
-          opticalParams: Object.freeze({
-            baseWavelengthNm: 488,
-            targetPhaseDelta: 0,
-            beamSpreadRad: 0
-          }),
-          colliders: Object.freeze([
-            Object.freeze({
-              id: 'bench-perimeter',
-              kind: 'rect',
-              role: 'boundary',
-              x: benchRect.x,
-              y: benchRect.y,
-              width: benchRect.width,
-              height: benchRect.height
-            }),
-            Object.freeze({
-              id: 'core-splitter-ring',
-              kind: 'circle',
-              role: 'aperture',
-              x: w * 0.5,
-              y: h * 0.5,
-              radius: 26
-            })
-          ])
-        })
+          refFreq: 1.65,
+          sampleFreq: 2.05
+        },
+        {
+          id: 'chamber-01',
+          code: 'CHAMBER 01',
+          name: 'HARMONIC CAVITY',
+          sector: 'SECTOR A · MICHELSON',
+          wavelengthNm: 532,
+          apertureRadius: 126,
+          refFreq: 1.85,
+          sampleFreq: 2.35
+        },
+        {
+          id: 'chamber-02',
+          code: 'CHAMBER 02',
+          name: 'VIOLET RESONANCE',
+          sector: 'SECTOR B · PHASE LOCK',
+          wavelengthNm: 405,
+          apertureRadius: 114,
+          refFreq: 2.15,
+          sampleFreq: 1.55
+        },
+        {
+          id: 'chamber-03',
+          code: 'CHAMBER 03',
+          name: 'ISOTOPE SPLIT',
+          sector: 'SECTOR B · DUAL ARM',
+          wavelengthNm: 594,
+          apertureRadius: 132,
+          refFreq: 1.45,
+          sampleFreq: 2.25
+        },
+        {
+          id: 'chamber-04',
+          code: 'CHAMBER 04',
+          name: 'DEEP CONTAINMENT',
+          sector: 'SECTOR C · CYCLOTRON',
+          wavelengthNm: 633,
+          apertureRadius: 122,
+          refFreq: 2.40,
+          sampleFreq: 1.80
+        },
+        {
+          id: 'chamber-05',
+          code: 'CHAMBER 05',
+          name: 'PHASE SINGULARITY',
+          sector: 'SECTOR C · CORE',
+          wavelengthNm: 450,
+          apertureRadius: 138,
+          refFreq: 2.65,
+          sampleFreq: 3.15
+        }
       ];
+
+      return defs.map((d) => Object.freeze({
+        id: d.id,
+        code: d.code,
+        name: d.name,
+        sector: d.sector,
+        benchRect: benchRect,
+        emitterOrigin: Object.freeze({ x: w * 0.5, y: h * 0.5 }),
+        apertureRadius: d.apertureRadius,
+        opticalParams: Object.freeze({
+          baseWavelengthNm: d.wavelengthNm,
+          targetPhaseDelta: 0,
+          referenceAngularFreq: d.refFreq,
+          sampleAngularFreq: d.sampleFreq
+        }),
+        colliders: Object.freeze([
+          Object.freeze({
+            id: 'bench-perimeter',
+            kind: 'rect',
+            role: 'boundary',
+            x: benchRect.x,
+            y: benchRect.y,
+            width: benchRect.width,
+            height: benchRect.height
+          }),
+          Object.freeze({
+            id: 'core-splitter-ring',
+            kind: 'circle',
+            role: 'aperture',
+            x: w * 0.5,
+            y: h * 0.5,
+            radius: 26
+          })
+        ])
+      }));
     }
 
     init() {
@@ -447,6 +569,14 @@
 
     getCount() {
       return this._catalog.length;
+    }
+
+    getCatalog() {
+      return this._catalog;
+    }
+
+    getActiveIndex() {
+      return this._activeIndex;
     }
 
     getActiveChamber() {
@@ -500,7 +630,9 @@
       this._ctx = null;
       this._masterGain = null;
       this._muted = false;
+      this._volume = 0.7;
       this._supported = Boolean(globalScope.AudioContext || globalScope.webkitAudioContext);
+      this._lastHoverAt = 0;
     }
 
     get isMuted() {
@@ -509,6 +641,10 @@
 
     get isSupported() {
       return this._supported;
+    }
+
+    _effectiveGain() {
+      return this._muted ? 0 : CONFIG.audio.maxMasterGain * this._volume;
     }
 
     unlock() {
@@ -520,7 +656,7 @@
           const AudioCtx = globalScope.AudioContext || globalScope.webkitAudioContext;
           this._ctx = new AudioCtx();
           this._masterGain = this._ctx.createGain();
-          this._masterGain.gain.value = this._muted ? 0 : CONFIG.audio.masterGain;
+          this._masterGain.gain.value = this._effectiveGain();
           this._masterGain.connect(this._ctx.destination);
         }
         if (this._ctx.state === 'suspended') {
@@ -534,15 +670,17 @@
       }
     }
 
+    setVolume(normalized) {
+      this._volume = MathUtil.clamp(normalized, 0, 1);
+      if (this._masterGain && this._ctx) {
+        this._masterGain.gain.setTargetAtTime(this._effectiveGain(), this._ctx.currentTime, 0.02);
+      }
+    }
+
     setMuted(muted) {
       this._muted = Boolean(muted);
       if (this._masterGain && this._ctx) {
-        const now = this._ctx.currentTime;
-        this._masterGain.gain.setTargetAtTime(
-          this._muted ? 0 : CONFIG.audio.masterGain,
-          now,
-          0.02
-        );
+        this._masterGain.gain.setTargetAtTime(this._effectiveGain(), this._ctx.currentTime, 0.02);
       }
       return this._muted;
     }
@@ -578,17 +716,31 @@
           env.disconnect();
         };
       } catch (_) {
-        // Non-fatal audio synthesis error should never interrupt simulation
+        // Non-fatal audio synthesis error
       }
     }
 
     playPulse() {
-      this.playTone(CONFIG.audio.baseFreqHz * 2, 0.14, 'sine', 0.35);
+      this.playTone(CONFIG.audio.baseFreqHz * 2, 0.14, 'sine', 0.34);
       this.playTone(CONFIG.audio.baseFreqHz * 3, 0.18, 'triangle', 0.18);
     }
 
+    playUiClick() {
+      this.playTone(580, 0.06, 'triangle', 0.24);
+      this.playTone(870, 0.08, 'sine', 0.14);
+    }
+
+    playUiHover() {
+      const now = performance.now();
+      if (now - this._lastHoverAt < 65) {
+        return;
+      }
+      this._lastHoverAt = now;
+      this.playTone(680, 0.035, 'sine', 0.09);
+    }
+
     playToggle(active) {
-      this.playTone(active ? 520 : 340, 0.09, 'triangle', 0.28);
+      this.playTone(active ? 520 : 340, 0.09, 'triangle', 0.26);
     }
 
     playRestart() {
@@ -605,7 +757,7 @@
         try {
           this._ctx.close().catch(() => {});
         } catch (_) {
-          // Ignore close errors during teardown
+          // Ignore close errors
         }
         this._ctx = null;
         this._masterGain = null;
@@ -654,6 +806,8 @@
       bind(this._canvas, 'pointercancel', this._onPointerUp);
       bind(this._canvas, 'pointerleave', this._onPointerLeave);
       bind(this._canvas, 'contextmenu', this._onContextMenu);
+      // Track pointer subtly over the menu stage as well for parallax & particle field
+      bind(globalScope, 'pointermove', this._onGlobalPointerMove, { passive: true });
       bind(globalScope, 'keydown', this._onKeyDown);
       bind(globalScope, 'keyup', this._onKeyUp);
     }
@@ -689,6 +843,13 @@
       this.pointer.worldX = world.x;
       this.pointer.worldY = world.y;
       return world;
+    }
+
+    _onGlobalPointerMove(event) {
+      if (this._stateManager.phase === GamePhase.MENU) {
+        this.pointer.active = true;
+        this._updatePointerPosition(event);
+      }
     }
 
     _onPointerDown(event) {
@@ -760,19 +921,32 @@
         return;
       }
 
-      if (code === 'Space' || code === 'KeyP') {
-        if (tag !== 'BUTTON') {
+      if (code === 'Escape') {
+        if (this._handlers.onCommand) {
+          this._handlers.onCommand('escape');
+        }
+        return;
+      }
+
+      // Gameplay shortcuts apply only inside an active or paused chamber
+      const phase = this._stateManager.phase;
+      if (phase === GamePhase.RUNNING || phase === GamePhase.PAUSED) {
+        if (code === 'Space' || code === 'KeyP') {
+          if (tag !== 'BUTTON') {
+            event.preventDefault();
+            if (this._handlers.onCommand) {
+              this._handlers.onCommand('togglePause');
+            }
+          }
+        } else if (code === 'KeyR') {
           event.preventDefault();
           if (this._handlers.onCommand) {
-            this._handlers.onCommand('togglePause');
+            this._handlers.onCommand('restart');
           }
         }
-      } else if (code === 'KeyR') {
-        event.preventDefault();
-        if (this._handlers.onCommand) {
-          this._handlers.onCommand('restart');
-        }
-      } else if (code === 'KeyM') {
+      }
+
+      if (code === 'KeyM') {
         event.preventDefault();
         if (this._handlers.onCommand) {
           this._handlers.onCommand('toggleMute');
@@ -802,7 +976,7 @@
   }
 
   /* ------------------------------------------------------------------------
-     8. PARTICLE SYSTEM (Fixed-Size Object Pool)
+     8. PARTICLE & STARFIELD SYSTEM (Fixed-Size Object Pools)
      ------------------------------------------------------------------------ */
   class ParticleSystem {
     constructor(maxCount) {
@@ -821,8 +995,31 @@
           size: 2,
           life: 0,
           maxLife: 1,
-          hueKind: 0, // 0 = cyan, 1 = violet
+          hueKind: 0,
           phaseOffset: 0
+        };
+      }
+
+      // Pre-allocated subtle starfield pool for facility depth
+      this._starCapacity = CONFIG.facility.starCapacity;
+      this._stars = new Array(this._starCapacity);
+      this._initStars();
+    }
+
+    _initStars() {
+      const w = CONFIG.display.logicalWidth;
+      const h = CONFIG.display.logicalHeight;
+      for (let i = 0; i < this._starCapacity; i++) {
+        const depth = 0.25 + (i % 4) * 0.22;
+        this._stars[i] = {
+          x: Math.random() * w,
+          y: Math.random() * h,
+          depth: depth,
+          size: 0.7 + depth * 1.15,
+          speedX: (6 + depth * 14) * (i % 2 === 0 ? 1 : -0.65),
+          speedY: (3 + depth * 8) * (i % 3 === 0 ? -0.5 : 0.7),
+          twinklePhase: Math.random() * Math.PI * 2,
+          tint: i % 5 === 0 ? 1 : (i % 4 === 0 ? 2 : 0) // 0=starlight, 1=cyan, 2=violet
         };
       }
     }
@@ -839,9 +1036,17 @@
       return this._capacity;
     }
 
-    seedAmbient(chamber) {
+    get stars() {
+      return this._stars;
+    }
+
+    seedAmbient(chamber, fxQuality) {
       const rect = chamber.benchRect;
-      const target = Math.min(CONFIG.particles.ambientTargetCount, this._capacity);
+      const targetLimit = fxQuality === 'balanced'
+        ? CONFIG.particles.ambientTargetBalanced
+        : CONFIG.particles.ambientTargetHigh;
+      const target = Math.min(targetLimit, this._capacity);
+
       for (let i = 0; i < target; i++) {
         const x = rect.x + Math.random() * rect.width;
         const y = rect.y + Math.random() * rect.height;
@@ -898,16 +1103,35 @@
       }
     }
 
-    update(dt, chamber, pointer) {
+    update(dt, chamber, pointer, fxQuality) {
+      const w = CONFIG.display.logicalWidth;
+      const h = CONFIG.display.logicalHeight;
+      const starLimit = fxQuality === 'balanced'
+        ? CONFIG.facility.starCountBalanced
+        : CONFIG.facility.starCountHigh;
+
+      for (let s = 0; s < starLimit; s++) {
+        const star = this._stars[s];
+        star.x += star.speedX * dt;
+        star.y += star.speedY * dt;
+        if (star.x < 0) star.x += w;
+        else if (star.x > w) star.x -= w;
+        if (star.y < 0) star.y += h;
+        else if (star.y > h) star.y -= h;
+      }
+
       const rect = chamber.benchRect;
       const minX = rect.x + 8;
       const maxX = rect.x + rect.width - 8;
       const minY = rect.y + 8;
       const maxY = rect.y + rect.height - 8;
+      const ambientTarget = fxQuality === 'balanced'
+        ? CONFIG.particles.ambientTargetBalanced
+        : CONFIG.particles.ambientTargetHigh;
 
-      if (this._activeCount < CONFIG.particles.ambientTargetCount) {
+      if (this._activeCount < ambientTarget) {
         this._ambientTimer += dt * CONFIG.particles.ambientSpawnRate;
-        while (this._ambientTimer >= 1 && this._activeCount < CONFIG.particles.ambientTargetCount) {
+        while (this._ambientTimer >= 1 && this._activeCount < ambientTarget) {
           this._ambientTimer -= 1;
           const angle = Math.random() * Math.PI * 2;
           const speed = 10 + Math.random() * 16;
@@ -1017,18 +1241,32 @@
       state.elapsedTime += dt;
 
       const optics = state.optics;
-      optics.referencePhase = (optics.referencePhase + CONFIG.physics.referenceAngularFreq * dt) % (Math.PI * 2);
-      optics.samplePhase = (optics.samplePhase + CONFIG.physics.sampleAngularFreq * dt) % (Math.PI * 2);
+      const params = chamber && chamber.opticalParams ? chamber.opticalParams : CONFIG.physics;
+      const refFreq = params.referenceAngularFreq || CONFIG.physics.referenceAngularFreq;
+      const sampleFreq = params.sampleAngularFreq || CONFIG.physics.sampleAngularFreq;
 
-      // Compute wrapped phase difference [-PI, PI] and interference fringe visibility
+      optics.referencePhase = (optics.referencePhase + refFreq * dt) % (Math.PI * 2);
+      optics.samplePhase = (optics.samplePhase + sampleFreq * dt) % (Math.PI * 2);
+      optics.cyclotronAngle = (optics.cyclotronAngle + 0.24 * dt) % (Math.PI * 2);
+
       let delta = optics.samplePhase - optics.referencePhase;
       while (delta > Math.PI) delta -= Math.PI * 2;
       while (delta < -Math.PI) delta += Math.PI * 2;
       optics.phaseDelta = delta;
       optics.visibility = 0.5 + 0.5 * Math.cos(delta);
 
-      // Probe raycast from chamber center toward active pointer using CollisionSystem
-      if (pointer && pointer.active && chamber) {
+      // Smooth pointer parallax target for facility depth
+      const targetPx = pointer && pointer.active
+        ? ((pointer.worldX / CONFIG.display.logicalWidth) - 0.5) * 26
+        : Math.sin(state.elapsedTime * 0.22) * 8;
+      const targetPy = pointer && pointer.active
+        ? ((pointer.worldY / CONFIG.display.logicalHeight) - 0.5) * 18
+        : Math.cos(state.elapsedTime * 0.18) * 6;
+      optics.parallaxX = MathUtil.lerp(optics.parallaxX, targetPx, 0.08);
+      optics.parallaxY = MathUtil.lerp(optics.parallaxY, targetPy, 0.08);
+
+      // Probe raycast only during active chamber gameplay
+      if (state.phase === GamePhase.RUNNING && pointer && pointer.active && chamber) {
         const origin = chamber.emitterOrigin;
         const dx = pointer.worldX - origin.x;
         const dy = pointer.worldY - origin.y;
@@ -1053,7 +1291,7 @@
   }
 
   /* ------------------------------------------------------------------------
-     10. RENDERING SYSTEM (HiDPI-Aware, Pure Presentation)
+     10. RENDERING SYSTEM (HiDPI-Aware, Cyclotron Menu & Chamber Presentation)
      ------------------------------------------------------------------------ */
   class RenderSystem {
     constructor(canvas, stateManager) {
@@ -1127,48 +1365,308 @@
       }
 
       const vp = state.viewport;
+      const isMenu = state.phase === GamePhase.MENU || state.phase === GamePhase.BOOT;
+
       ctx.save();
       ctx.setTransform(vp.dpr, 0, 0, vp.dpr, 0, 0);
 
-      // 1. Full-bleed Deep Navy Laboratory Backdrop
-      this._drawBackdrop(ctx, vp.cssWidth, vp.cssHeight);
+      // 1. Full-bleed Deep Navy Facility Backdrop
+      this._drawBackdrop(ctx, vp.cssWidth, vp.cssHeight, state);
 
-      // 2. Transform into Centered 1280x720 Logical Optical Bench Space
+      // 2. Transform into Centered 1280x720 Logical Facility Space
       ctx.translate(vp.offsetX, vp.offsetY);
       ctx.scale(vp.scale, vp.scale);
 
-      this._drawOpticalBenchFrame(ctx, chamber);
-      this._drawCalibrationGrid(ctx, chamber);
-      this._drawInterferometerCore(ctx, state, chamber);
-      this._drawParticles(ctx, state, particles);
-      this._drawPointerProbe(ctx, state, chamber, pointer);
-      this._drawBenchCornerTelemetry(ctx, state, chamber);
+      // 3. Subtle Moving Parallax Starfield
+      this._drawStarfield(ctx, state, particles);
+
+      if (isMenu) {
+        // Phase 02 Cinematic Facility Cyclotron Background
+        this._drawMenuFacilityScene(ctx, state, chamber, particles);
+      } else {
+        // Active Optical Chamber View
+        this._drawOpticalBenchFrame(ctx, chamber);
+        if (state.settings.showGrid) {
+          this._drawCalibrationGrid(ctx, chamber);
+        }
+        this._drawInterferometerCore(ctx, state, chamber);
+        this._drawParticles(ctx, state, particles);
+        this._drawPointerProbe(ctx, state, chamber, pointer);
+        this._drawBenchCornerTelemetry(ctx, state, chamber);
+      }
 
       ctx.restore();
     }
 
-    _drawBackdrop(ctx, width, height) {
+    _drawBackdrop(ctx, width, height, state) {
+      const pulse = 0.04 * Math.sin(state.elapsedTime * 0.9);
       const grad = ctx.createRadialGradient(
-        width * 0.5,
-        height * 0.48,
-        Math.min(width, height) * 0.05,
+        width * 0.54,
+        height * 0.5,
+        Math.min(width, height) * 0.04,
         width * 0.5,
         height * 0.5,
-        Math.max(width, height) * 0.78
+        Math.max(width, height) * 0.8
       );
-      grad.addColorStop(0, '#0f1936');
-      grad.addColorStop(0.55, CONFIG.palette.bgNavy);
+      grad.addColorStop(0, `rgba(18, 34, 74, ${0.95 + pulse})`);
+      grad.addColorStop(0.5, CONFIG.palette.bgNavy);
       grad.addColorStop(1, CONFIG.palette.bgVoid);
 
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, width, height);
     }
 
+    _drawStarfield(ctx, state, particles) {
+      const stars = particles.stars;
+      const limit = state.settings.fxQuality === 'balanced'
+        ? CONFIG.facility.starCountBalanced
+        : CONFIG.facility.starCountHigh;
+      const px = state.optics.parallaxX;
+      const py = state.optics.parallaxY;
+      const w = CONFIG.display.logicalWidth;
+      const h = CONFIG.display.logicalHeight;
+      const t = state.elapsedTime;
+
+      ctx.save();
+      for (let i = 0; i < limit; i++) {
+        const s = stars[i];
+        let sx = (s.x - px * s.depth) % w;
+        let sy = (s.y - py * s.depth) % h;
+        if (sx < 0) sx += w;
+        if (sy < 0) sy += h;
+
+        const twinkle = 0.45 + 0.55 * Math.sin(t * 1.8 + s.twinklePhase);
+        const alpha = (0.2 + s.depth * 0.48) * twinkle;
+
+        if (s.tint === 1) {
+          ctx.fillStyle = `rgba(0, 240, 255, ${alpha})`;
+        } else if (s.tint === 2) {
+          ctx.fillStyle = `rgba(199, 125, 255, ${alpha})`;
+        } else {
+          ctx.fillStyle = `rgba(220, 232, 255, ${alpha})`;
+        }
+
+        ctx.beginPath();
+        ctx.arc(sx, sy, s.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    _drawMenuFacilityScene(ctx, state, chamber, particles) {
+      const t = state.elapsedTime;
+      const optics = state.optics;
+      const cx = CONFIG.display.logicalWidth * 0.5 - optics.parallaxX * 0.35;
+      const cy = CONFIG.display.logicalHeight * 0.5 - optics.parallaxY * 0.35;
+      const radius = CONFIG.facility.cyclotronRadius;
+      const isHighFx = state.settings.fxQuality !== 'balanced';
+
+      // Subtle architectural facility grid lines in deep background
+      ctx.save();
+      ctx.strokeStyle = 'rgba(51, 69, 107, 0.14)';
+      ctx.lineWidth = 1;
+      for (let x = 80; x < CONFIG.display.logicalWidth; x += 120) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, CONFIG.display.logicalHeight);
+        ctx.stroke();
+      }
+      for (let y = 60; y < CONFIG.display.logicalHeight; y += 120) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(CONFIG.display.logicalWidth, y);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Atmospheric containment glow bloom
+      ctx.save();
+      const bloomGrad = ctx.createRadialGradient(cx, cy, 24, cx, cy, radius * 1.9);
+      bloomGrad.addColorStop(0, `rgba(0, 240, 255, ${0.18 + 0.08 * optics.visibility})`);
+      bloomGrad.addColorStop(0.45, 'rgba(157, 78, 221, 0.11)');
+      bloomGrad.addColorStop(1, 'rgba(4, 7, 18, 0)');
+      ctx.fillStyle = bloomGrad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius * 1.9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Energy feed conduits & traveling pulses entering cyclotron poles
+      this._drawEnergyStreams(ctx, cx, cy, radius, t, isHighFx);
+
+      // Animated multi-ring Cyclotron Containment Assembly
+      this._drawCyclotronRing(ctx, cx, cy, radius, optics, t, isHighFx);
+
+      // Ambient and pointer-perturbed energy particles
+      this._drawParticles(ctx, state, particles);
+    }
+
+    _drawEnergyStreams(ctx, cx, cy, radius, t, isHighFx) {
+      const angles = [0.22, Math.PI - 0.22, Math.PI + 0.22, -0.22];
+      const streamCount = isHighFx ? angles.length : 2;
+
+      ctx.save();
+      for (let i = 0; i < streamCount; i++) {
+        const a = angles[i];
+        const startX = cx + Math.cos(a) * 680;
+        const startY = cy + Math.sin(a) * 440;
+        const endX = cx + Math.cos(a) * (radius * 0.94);
+        const endY = cy + Math.sin(a) * (radius * 0.94);
+        const ctrlX = cx + Math.cos(a + (i % 2 === 0 ? 0.32 : -0.32)) * (radius * 1.75);
+        const ctrlY = cy + Math.sin(a + (i % 2 === 0 ? 0.32 : -0.32)) * (radius * 1.55);
+
+        const isCyan = i % 2 === 0;
+        ctx.strokeStyle = isCyan ? 'rgba(0, 240, 255, 0.16)' : 'rgba(199, 125, 255, 0.16)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(startX, startY);
+        ctx.quadraticCurveTo(ctrlX, ctrlY, endX, endY);
+        ctx.stroke();
+
+        // Traveling energy packet along quadratic Bezier curve
+        const u = (t * 0.42 + i * 0.27) % 1;
+        const inv = 1 - u;
+        const px = inv * inv * startX + 2 * inv * u * ctrlX + u * u * endX;
+        const py = inv * inv * startY + 2 * inv * u * ctrlY + u * u * endY;
+
+        ctx.fillStyle = isCyan ? CONFIG.palette.cyanCore : CONFIG.palette.violetBright;
+        ctx.beginPath();
+        ctx.arc(px, py, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    _drawCyclotronRing(ctx, cx, cy, radius, optics, t, isHighFx) {
+      ctx.save();
+
+      // 1. Outer Metallic Stator Ring
+      ctx.strokeStyle = 'rgba(34, 49, 84, 0.9)';
+      ctx.lineWidth = 18;
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(111, 132, 173, 0.35)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius + 9, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius - 9, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 2. Rotating Containment Magnet Coils
+      const coilCount = isHighFx ? 24 : 16;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(optics.cyclotronAngle);
+      for (let i = 0; i < coilCount; i++) {
+        const a = (i / coilCount) * Math.PI * 2;
+        ctx.save();
+        ctx.rotate(a);
+        ctx.fillStyle = i % 3 === 0 ? 'rgba(0, 240, 255, 0.55)' : 'rgba(65, 88, 136, 0.8)';
+        ctx.fillRect(radius - 13, -3, 26, 6);
+        ctx.restore();
+      }
+      ctx.restore();
+
+      // 3. Counter-rotating Phase Vernier Ring
+      const midR = radius - 34;
+      ctx.strokeStyle = 'rgba(51, 69, 107, 0.65)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, midR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = CONFIG.palette.cyanCore;
+      ctx.lineWidth = 3;
+      for (let s = 0; s < 3; s++) {
+        const startA = -optics.cyclotronAngle * 1.7 + s * (Math.PI * 2 / 3);
+        ctx.beginPath();
+        ctx.arc(cx, cy, midR, startA, startA + 0.72);
+        ctx.stroke();
+      }
+
+      // 4. Inner Magnetic Confinement Plasma Ribbons
+      const innerR = radius - 66;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = 'rgba(0, 240, 255, 0.45)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, innerR, optics.referencePhase, optics.referencePhase + Math.PI * 1.15);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(199, 125, 255, 0.48)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, innerR - 12, -optics.samplePhase, -optics.samplePhase + Math.PI * 1.05);
+      ctx.stroke();
+
+      // Orbital containment sparks circulating inside the torus
+      const sparkCount = isHighFx ? 6 : 3;
+      for (let k = 0; k < sparkCount; k++) {
+        const sa = t * (k % 2 === 0 ? 1.15 : -0.9) + (k * Math.PI * 2) / sparkCount;
+        const sr = k % 2 === 0 ? innerR : innerR - 12;
+        const sx = cx + Math.cos(sa) * sr;
+        const sy = cy + Math.sin(sa) * sr;
+        ctx.fillStyle = k % 2 === 0 ? CONFIG.palette.cyanCore : CONFIG.palette.violetBright;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // 5. Central Optical Interference Core
+      const coreR = innerR - 38;
+      ctx.strokeStyle = 'rgba(111, 132, 173, 0.35)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, coreR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Harmonic wave inside core
+      const samples = 56;
+      ctx.strokeStyle = 'rgba(0, 240, 255, 0.75)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      for (let i = 0; i <= samples; i++) {
+        const norm = (i / samples) * 2 - 1;
+        const wx = cx + norm * (coreR - 16);
+        const env = Math.cos(norm * Math.PI * 0.5);
+        const wy = cy + (
+          Math.sin(norm * Math.PI * 3 + optics.referencePhase * 2) +
+          Math.sin(norm * Math.PI * 3 + optics.samplePhase * 2)
+        ) * 14 * env;
+        if (i === 0) ctx.moveTo(wx, wy);
+        else ctx.lineTo(wx, wy);
+      }
+      ctx.stroke();
+
+      // Central 45-degree beam splitter diamond
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(Math.PI * 0.25);
+      ctx.fillStyle = 'rgba(11, 18, 38, 0.9)';
+      ctx.strokeStyle = CONFIG.palette.cyanCore;
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(-18, -18, 36, 36);
+      ctx.strokeRect(-18, -18, 36, 36);
+      ctx.beginPath();
+      ctx.moveTo(-18, 18);
+      ctx.lineTo(18, -18);
+      ctx.strokeStyle = CONFIG.palette.violetBright;
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.restore();
+    }
+
     _drawOpticalBenchFrame(ctx, chamber) {
       const r = chamber.benchRect;
       const cut = 18;
 
-      // Outer metallic housing shadow & plate
       ctx.save();
       ctx.beginPath();
       ctx.moveTo(r.x + cut, r.y);
@@ -1192,21 +1690,17 @@
       ctx.strokeStyle = CONFIG.palette.metalBevel;
       ctx.stroke();
 
-      // Inner metallic highlight bevel
       ctx.strokeStyle = 'rgba(111, 132, 173, 0.22)';
       ctx.lineWidth = 1;
       ctx.strokeRect(r.x + 8, r.y + 8, r.width - 16, r.height - 16);
 
-      // Corner cyan/violet calibration brackets
       const bLen = 22;
       ctx.lineWidth = 2;
       ctx.strokeStyle = CONFIG.palette.cyanCore;
-      // Top-left & bottom-right cyan
       this._strokeCornerBracket(ctx, r.x - 4, r.y - 4, bLen, 1, 1);
       this._strokeCornerBracket(ctx, r.x + r.width + 4, r.y + r.height + 4, bLen, -1, -1);
 
       ctx.strokeStyle = CONFIG.palette.violetBright;
-      // Top-right & bottom-left violet
       this._strokeCornerBracket(ctx, r.x + r.width + 4, r.y - 4, bLen, -1, 1);
       this._strokeCornerBracket(ctx, r.x - 4, r.y + r.height + 4, bLen, 1, -1);
       ctx.restore();
@@ -1248,7 +1742,6 @@
         ctx.stroke();
       }
 
-      // Vernier tick marks along horizontal and vertical axes
       const cx = chamber.emitterOrigin.x;
       const cy = chamber.emitterOrigin.y;
       ctx.strokeStyle = 'rgba(0, 240, 255, 0.22)';
@@ -1274,7 +1767,6 @@
 
       ctx.save();
 
-      // Ambient harmonic halo modulated by interference visibility
       const haloRadius = baseR * (1.35 + 0.12 * optics.visibility);
       const haloGrad = ctx.createRadialGradient(cx, cy, 12, cx, cy, haloRadius);
       haloGrad.addColorStop(0, `rgba(0, 240, 255, ${0.14 + 0.12 * optics.visibility})`);
@@ -1285,28 +1777,24 @@
       ctx.arc(cx, cy, haloRadius, 0, Math.PI * 2);
       ctx.fill();
 
-      // Outer metallic aperture ring
       ctx.strokeStyle = CONFIG.palette.metalBevel;
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.arc(cx, cy, baseR, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Rotating cyan reference phase arc
       ctx.strokeStyle = CONFIG.palette.cyanCore;
       ctx.lineWidth = 2.5;
       ctx.beginPath();
       ctx.arc(cx, cy, baseR - 10, optics.referencePhase, optics.referencePhase + Math.PI * 0.72);
       ctx.stroke();
 
-      // Counter-rotating violet sample phase arc
       ctx.strokeStyle = CONFIG.palette.violetBright;
       ctx.lineWidth = 2.5;
       ctx.beginPath();
       ctx.arc(cx, cy, baseR - 20, -optics.samplePhase, -optics.samplePhase + Math.PI * 0.65);
       ctx.stroke();
 
-      // Live dual-wave interference trace inside aperture
       const traceHalfW = baseR - 32;
       const samples = 64;
       ctx.lineWidth = 1.75;
@@ -1327,7 +1815,6 @@
       }
       ctx.stroke();
 
-      // Central 45-degree optical beam splitter prism
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(Math.PI * 0.25);
@@ -1387,7 +1874,6 @@
 
       ctx.save();
 
-      // Laser alignment vector from beam splitter to pointer and chamber boundary hit
       if (hit) {
         ctx.strokeStyle = 'rgba(0, 240, 255, 0.18)';
         ctx.lineWidth = 1;
@@ -1398,14 +1884,12 @@
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // Boundary intersection marker
         ctx.fillStyle = CONFIG.palette.violetBright;
         ctx.beginPath();
         ctx.arc(hit.point.x, hit.point.y, 3.5, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // Precision reticle at pointer location
       ctx.strokeStyle = pointer.down ? CONFIG.palette.violetBright : CONFIG.palette.cyanCore;
       ctx.lineWidth = 1.4;
       ctx.beginPath();
@@ -1417,7 +1901,6 @@
       ctx.arc(px, py, 2.2, 0, Math.PI * 2);
       ctx.fill();
 
-      // Coordinate readout tag near reticle
       const label = `X:${Math.round(px)} Y:${Math.round(py)}`;
       ctx.font = '600 11px Consolas, "Courier New", monospace';
       ctx.fillStyle = 'rgba(228, 236, 255, 0.8)';
@@ -1447,7 +1930,7 @@
 
       ctx.fillStyle = CONFIG.palette.textMuted;
       ctx.fillText(
-        `SYS ${CONFIG.meta.id} v${CONFIG.meta.version} · PHASE 0${CONFIG.meta.phase} FOUNDATION`,
+        `SYS ${CONFIG.meta.id} v${CONFIG.meta.version} · ${chamber.sector}`,
         r.x + 18,
         r.y + r.height - 16
       );
@@ -1470,7 +1953,7 @@
   }
 
   /* ------------------------------------------------------------------------
-     11. CORE GAME ENGINE (Loop, Lifecycle, Error Boundary, HUD Binding)
+     11. CORE GAME ENGINE (Loop, Menu Flow, Settings, Lifecycle, HUD Binding)
      ------------------------------------------------------------------------ */
   class GameEngine {
     constructor(domRefs) {
@@ -1508,12 +1991,7 @@
         }
 
         const chamber = this.levels.init();
-        this.stateManager.state.chamber = {
-          index: 0,
-          id: chamber.id,
-          code: chamber.code,
-          name: chamber.name
-        };
+        this._syncChamberState(chamber, 0);
 
         this.renderer.init(() => this._syncHud());
         this.input.init({
@@ -1521,15 +1999,19 @@
           onCommand: (cmd) => this._handleCommand(cmd)
         });
 
+        this._applyLoadedSettings();
+        this._populateLevelGrid();
         this._bindUiEvents();
+
         this.particles.clear();
-        this.particles.seedAmbient(chamber);
+        this.particles.seedAmbient(chamber, this.stateManager.state.settings.fxQuality);
         this.physics.reset();
 
-        this.stateManager.transition(GamePhase.READY, 'systems initialized');
+        this.stateManager.state.activeMenuPanel = 'home';
+        this.stateManager.transition(GamePhase.MENU, 'main menu ready');
         this._initialized = true;
         this._syncHud();
-        this.start();
+        this._startLoop();
         return true;
       } catch (err) {
         this._handleFatalError(err);
@@ -1541,23 +2023,83 @@
       if (this.stateManager.phase === GamePhase.ERROR) {
         return;
       }
-      if (this._isLoopActive || this._rafId !== null) {
-        // Prevent duplicate requestAnimationFrame loops
+      if (this.stateManager.phase === GamePhase.MENU) {
+        this.startGame(this.stateManager.state.selectedChamberIndex);
         return;
       }
-
       if (this.stateManager.phase === GamePhase.READY || this.stateManager.phase === GamePhase.PAUSED) {
         this.stateManager.transition(GamePhase.RUNNING, 'loop started');
       }
-
-      this._isLoopActive = true;
-      this._lastTimestamp = performance.now();
-      this._fpsTimerMs = 0;
-      this._fpsFrames = 0;
-      this._telemetryTimerMs = 0;
+      this._startLoop();
       this._syncHud();
+    }
 
-      this._rafId = globalScope.requestAnimationFrame((ts) => this._loop(ts));
+    startGame(chamberIndex) {
+      try {
+        this.audio.unlock();
+        const idx = typeof chamberIndex === 'number'
+          ? chamberIndex
+          : this.stateManager.state.selectedChamberIndex;
+
+        const chamber = this.levels.loadChamber(idx);
+        this._syncChamberState(chamber, idx);
+
+        this.physics.reset();
+        this.particles.clear();
+        this.particles.seedAmbient(chamber, this.stateManager.state.settings.fxQuality);
+        this.input.reset();
+        this.stateManager.resetSimulationState();
+        this.stateManager.state.activeMenuPanel = 'home';
+
+        if (this.stateManager.phase !== GamePhase.RUNNING) {
+          this.stateManager.transition(GamePhase.RUNNING, 'chamber launched');
+        }
+
+        this.audio.playRestart();
+        this._startLoop();
+        this._syncHud();
+        this._populateLevelGrid();
+      } catch (err) {
+        this._handleFatalError(err);
+      }
+    }
+
+    enterMainMenu() {
+      if (this.stateManager.phase === GamePhase.ERROR) {
+        return;
+      }
+      this.audio.unlock();
+      this.audio.playUiClick();
+      this.stateManager.state.activeMenuPanel = 'home';
+      if (this.stateManager.phase !== GamePhase.MENU) {
+        this.stateManager.transition(GamePhase.MENU, 'return to menu');
+      }
+      this._startLoop();
+      this._syncHud();
+    }
+
+    openMenuPanel(panelName) {
+      const valid = ['levels', 'howto', 'settings', 'credits'];
+      if (!valid.includes(panelName)) {
+        return;
+      }
+      this.audio.unlock();
+      this.audio.playUiClick();
+      this.stateManager.state.activeMenuPanel = panelName;
+      if (panelName === 'levels') {
+        this._populateLevelGrid();
+      }
+      this._syncMenuPanels();
+    }
+
+    closeMenuPanel() {
+      if (this.stateManager.state.activeMenuPanel === 'home') {
+        return;
+      }
+      this.audio.unlock();
+      this.audio.playUiClick();
+      this.stateManager.state.activeMenuPanel = 'home';
+      this._syncMenuPanels();
     }
 
     pause() {
@@ -1573,7 +2115,9 @@
       if (this.stateManager.phase !== GamePhase.PAUSED) {
         return;
       }
-      this.start();
+      this.stateManager.transition(GamePhase.RUNNING, 'resumed');
+      this._startLoop();
+      this._syncHud();
     }
 
     togglePause() {
@@ -1593,20 +2137,37 @@
         const chamber = this.levels.resetChamber();
         this.physics.reset();
         this.particles.clear();
-        this.particles.seedAmbient(chamber);
+        this.particles.seedAmbient(chamber, this.stateManager.state.settings.fxQuality);
         this.input.reset();
         this.stateManager.resetSimulationState();
 
         if (this.stateManager.phase === GamePhase.ERROR) {
-          this.stateManager.transition(GamePhase.READY, 'recovered');
-        } else if (this.stateManager.phase === GamePhase.PAUSED) {
-          this.stateManager.transition(GamePhase.READY, 'restarted');
+          this.stateManager.transition(GamePhase.RUNNING, 'recovered');
+        } else if (this.stateManager.phase === GamePhase.PAUSED || this.stateManager.phase === GamePhase.READY) {
+          this.stateManager.transition(GamePhase.RUNNING, 'restarted');
         }
 
-        this.start();
+        this._startLoop();
+        this._syncHud();
       } catch (err) {
         this._handleFatalError(err);
       }
+    }
+
+    applySettings(partial) {
+      const next = {
+        ...this.stateManager.state.settings,
+        ...partial
+      };
+      this.stateManager.state.settings = next;
+      SettingsStore.save(next);
+      this._applyLoadedSettings();
+      this._syncHud();
+    }
+
+    resetSettings() {
+      this.applySettings({ ...CONFIG.defaultSettings });
+      this.audio.playToggle(true);
     }
 
     destroy() {
@@ -1623,6 +2184,19 @@
       }
     }
 
+    _startLoop() {
+      if (this._isLoopActive || this._rafId !== null) {
+        // Prevent duplicate requestAnimationFrame loops
+        return;
+      }
+      this._isLoopActive = true;
+      this._lastTimestamp = performance.now();
+      this._fpsTimerMs = 0;
+      this._fpsFrames = 0;
+      this._telemetryTimerMs = 0;
+      this._rafId = globalScope.requestAnimationFrame((ts) => this._loop(ts));
+    }
+
     _stopLoop() {
       this._isLoopActive = false;
       if (this._rafId !== null) {
@@ -1633,7 +2207,9 @@
 
     _loop(timestamp) {
       this._rafId = null;
-      if (!this._isLoopActive || this.stateManager.phase !== GamePhase.RUNNING) {
+      const phase = this.stateManager.phase;
+      const shouldRun = phase === GamePhase.RUNNING || phase === GamePhase.MENU;
+      if (!this._isLoopActive || !shouldRun) {
         return;
       }
 
@@ -1645,11 +2221,9 @@
         this.stateManager.state.frameTimeMs = rawDeltaMs;
         this.stateManager.state.frameCount++;
 
-        // Separate simulation update from presentation render
         this.update(dt);
         this.render();
 
-        // Update FPS & HUD telemetry on a steady cadence
         this._fpsFrames++;
         this._fpsTimerMs += rawDeltaMs;
         this._telemetryTimerMs += rawDeltaMs;
@@ -1665,7 +2239,7 @@
           this._syncTelemetry();
         }
 
-        if (this._isLoopActive && this.stateManager.phase === GamePhase.RUNNING) {
+        if (this._isLoopActive) {
           this._rafId = globalScope.requestAnimationFrame((nextTs) => this._loop(nextTs));
         }
       } catch (err) {
@@ -1678,8 +2252,9 @@
       if (!chamber) {
         throw new Error('Active chamber missing during update step.');
       }
+      const fxQuality = this.stateManager.state.settings.fxQuality;
       this.physics.update(dt, this.stateManager.state, chamber, this.input.pointer);
-      this.particles.update(dt, chamber, this.input.pointer);
+      this.particles.update(dt, chamber, this.input.pointer, fxQuality);
     }
 
     render() {
@@ -1692,9 +2267,33 @@
       );
     }
 
+    _syncChamberState(chamber, index) {
+      this.stateManager.state.selectedChamberIndex = index;
+      this.stateManager.state.chamber = {
+        index: index,
+        id: chamber.id,
+        code: chamber.code,
+        name: chamber.name
+      };
+    }
+
+    _applyLoadedSettings() {
+      const s = this.stateManager.state.settings;
+      this.audio.setVolume(s.masterVolume / 100);
+      this.audio.setMuted(!s.audioEnabled);
+      this.stateManager.state.audioMuted = !s.audioEnabled;
+
+      if (this._dom.shell) {
+        this._dom.shell.setAttribute('data-fx', s.fxQuality);
+        this._dom.shell.setAttribute('data-motion', s.reducedMotion ? 'reduced' : 'full');
+      }
+      this._syncSettingsControls();
+    }
+
     _handlePointerAction(kind, world) {
       this.audio.unlock();
-      if (this.stateManager.phase !== GamePhase.RUNNING) {
+      const phase = this.stateManager.phase;
+      if (phase !== GamePhase.RUNNING && phase !== GamePhase.MENU) {
         return;
       }
       if (kind === 'down' && world.inBench) {
@@ -1707,18 +2306,30 @@
 
     _handleCommand(cmd) {
       this.audio.unlock();
+      const phase = this.stateManager.phase;
+
+      if (cmd === 'escape') {
+        if (phase === GamePhase.MENU) {
+          this.closeMenuPanel();
+        } else if (phase === GamePhase.RUNNING) {
+          this.pause();
+        } else if (phase === GamePhase.PAUSED) {
+          this.resume();
+        }
+        return;
+      }
+
       if (cmd === 'togglePause') {
         this.togglePause();
         this.audio.playToggle(this.stateManager.phase === GamePhase.RUNNING);
       } else if (cmd === 'restart') {
         this.restart();
       } else if (cmd === 'toggleMute') {
-        const muted = this.audio.toggleMute();
-        this.stateManager.state.audioMuted = muted;
-        if (!muted) {
+        const nextEnabled = !this.stateManager.state.settings.audioEnabled;
+        this.applySettings({ audioEnabled: nextEnabled });
+        if (nextEnabled) {
           this.audio.playToggle(true);
         }
-        this._syncHud();
       }
     }
 
@@ -1728,20 +2339,135 @@
       }
     }
 
+    _populateLevelGrid() {
+      const grid = this._dom.levelGrid;
+      if (!grid) {
+        return;
+      }
+      const catalog = this.levels.getCatalog();
+      const selectedIdx = this.stateManager.state.selectedChamberIndex;
+      grid.innerHTML = '';
+
+      for (let i = 0; i < catalog.length; i++) {
+        const ch = catalog[i];
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'level-card' + (i === selectedIdx ? ' is-selected' : '');
+        btn.setAttribute('role', 'listitem');
+        btn.setAttribute('data-chamber-index', String(i));
+
+        const codeEl = document.createElement('span');
+        codeEl.className = 'level-card-code';
+        codeEl.textContent = `${ch.code} · ${ch.sector}`;
+
+        const nameEl = document.createElement('span');
+        nameEl.className = 'level-card-name';
+        nameEl.textContent = ch.name;
+
+        const metaEl = document.createElement('span');
+        metaEl.className = 'level-card-meta';
+        metaEl.textContent = `λ ${ch.opticalParams.baseWavelengthNm} nm · APERTURE ${ch.apertureRadius}px`;
+
+        const actionEl = document.createElement('span');
+        actionEl.className = 'level-card-action';
+        actionEl.textContent = i === selectedIdx ? 'SELECTED · CLICK TO LAUNCH ›' : 'INITIALIZE CHAMBER ›';
+
+        btn.appendChild(codeEl);
+        btn.appendChild(nameEl);
+        btn.appendChild(metaEl);
+        btn.appendChild(actionEl);
+
+        btn.addEventListener('click', () => {
+          this.startGame(i);
+        });
+        btn.addEventListener('pointerenter', () => {
+          this.audio.playUiHover();
+        });
+
+        grid.appendChild(btn);
+      }
+    }
+
     _bindUiEvents() {
       this._unbindUiEvents();
-      const bindBtn = (el, handler) => {
+      const bind = (el, type, handler) => {
         if (!el) return;
-        el.addEventListener('click', handler);
-        this._uiBindings.push({ el, type: 'click', handler });
+        el.addEventListener(type, handler);
+        this._uiBindings.push({ el, type, handler });
       };
 
-      bindBtn(this._dom.btnAudio, () => this._handleCommand('toggleMute'));
-      bindBtn(this._dom.btnPause, () => this._handleCommand('togglePause'));
-      bindBtn(this._dom.btnRestart, () => this._handleCommand('restart'));
-      bindBtn(this._dom.btnOverlayResume, () => this._handleCommand('togglePause'));
-      bindBtn(this._dom.btnOverlayRestart, () => this._handleCommand('restart'));
-      bindBtn(this._dom.btnErrorRetry, () => this.init());
+      // Gameplay HUD & Pause / Error Overlays
+      bind(this._dom.btnMenu, 'click', () => this.enterMainMenu());
+      bind(this._dom.btnAudio, 'click', () => this._handleCommand('toggleMute'));
+      bind(this._dom.btnPause, 'click', () => this._handleCommand('togglePause'));
+      bind(this._dom.btnRestart, 'click', () => this._handleCommand('restart'));
+      bind(this._dom.btnOverlayResume, 'click', () => this._handleCommand('togglePause'));
+      bind(this._dom.btnOverlayRestart, 'click', () => this._handleCommand('restart'));
+      bind(this._dom.btnOverlayMenu, 'click', () => this.enterMainMenu());
+      bind(this._dom.btnErrorRetry, 'click', () => this.init());
+
+      // Main Menu Navigation
+      bind(this._dom.btnMenuStart, 'click', () => this.startGame());
+      bind(this._dom.btnMenuLevels, 'click', () => this.openMenuPanel('levels'));
+      bind(this._dom.btnMenuHowto, 'click', () => this.openMenuPanel('howto'));
+      bind(this._dom.btnMenuSettings, 'click', () => this.openMenuPanel('settings'));
+      bind(this._dom.btnMenuCredits, 'click', () => this.openMenuPanel('credits'));
+
+      // Hover sound feedback on primary menu buttons
+      const menuBtns = [
+        this._dom.btnMenuStart,
+        this._dom.btnMenuLevels,
+        this._dom.btnMenuHowto,
+        this._dom.btnMenuSettings,
+        this._dom.btnMenuCredits
+      ];
+      for (let i = 0; i < menuBtns.length; i++) {
+        bind(menuBtns[i], 'pointerenter', () => this.audio.playUiHover());
+      }
+
+      // Sub-panel Close Buttons & Backdrop click
+      if (this._dom.closePanelButtons) {
+        for (let i = 0; i < this._dom.closePanelButtons.length; i++) {
+          bind(this._dom.closePanelButtons[i], 'click', () => this.closeMenuPanel());
+        }
+      }
+      bind(this._dom.subpanelBackdrop, 'click', (e) => {
+        if (e.target === this._dom.subpanelBackdrop) {
+          this.closeMenuPanel();
+        }
+      });
+
+      // Settings Controls
+      bind(this._dom.settingAudioToggle, 'click', () => {
+        this.audio.unlock();
+        const next = !this.stateManager.state.settings.audioEnabled;
+        this.applySettings({ audioEnabled: next });
+        if (next) this.audio.playToggle(true);
+      });
+      bind(this._dom.settingVolume, 'input', (e) => {
+        this.audio.unlock();
+        const val = Number(e.target.value);
+        this.applySettings({ masterVolume: val });
+      });
+      bind(this._dom.settingFxQuality, 'change', (e) => {
+        this.audio.unlock();
+        this.audio.playUiClick();
+        this.applySettings({ fxQuality: e.target.value === 'balanced' ? 'balanced' : 'high' });
+      });
+      bind(this._dom.settingGridToggle, 'click', () => {
+        this.audio.unlock();
+        this.audio.playUiClick();
+        this.applySettings({ showGrid: !this.stateManager.state.settings.showGrid });
+      });
+      bind(this._dom.settingMotionToggle, 'click', () => {
+        this.audio.unlock();
+        this.audio.playUiClick();
+        this.applySettings({ reducedMotion: !this.stateManager.state.settings.reducedMotion });
+      });
+      bind(this._dom.btnSettingsReset, 'click', () => {
+        this.audio.unlock();
+        this.resetSettings();
+      });
 
       this._boundVisibilityChange = () => {
         if (document.hidden && this.stateManager.phase === GamePhase.RUNNING) {
@@ -1779,6 +2505,12 @@
       if (this._dom.chamberReadout) {
         this._dom.chamberReadout.textContent = `${state.chamber.code} // ${state.chamber.name}`;
       }
+      if (this._dom.startChamberSub) {
+        this._dom.startChamberSub.textContent = `LAUNCH ${state.chamber.code} // ${state.chamber.name}`;
+      }
+      if (this._dom.menuAudioBadge) {
+        this._dom.menuAudioBadge.textContent = this.audio.isMuted ? 'AUDIO: MUTED' : 'AUDIO: ACTIVE';
+      }
       if (this._dom.btnPause) {
         const isPaused = phase === GamePhase.PAUSED;
         this._dom.btnPause.setAttribute('aria-pressed', String(isPaused));
@@ -1795,6 +2527,9 @@
           label.textContent = muted ? 'AUDIO: OFF' : 'AUDIO: ON';
         }
       }
+      if (this._dom.mainMenuOverlay) {
+        this._dom.mainMenuOverlay.hidden = phase !== GamePhase.MENU;
+      }
       if (this._dom.pauseOverlay) {
         this._dom.pauseOverlay.hidden = phase !== GamePhase.PAUSED;
       }
@@ -1802,13 +2537,67 @@
         this._dom.errorOverlay.hidden = phase !== GamePhase.ERROR;
       }
 
+      this._syncMenuPanels();
+      this._syncSettingsControls();
       this._syncTelemetry();
+    }
+
+    _syncMenuPanels() {
+      const panel = this.stateManager.state.activeMenuPanel;
+      const inSubpanel = panel !== 'home';
+
+      if (this._dom.menuHome) {
+        this._dom.menuHome.hidden = inSubpanel;
+      }
+      if (this._dom.subpanelBackdrop) {
+        this._dom.subpanelBackdrop.hidden = !inSubpanel;
+      }
+      if (this._dom.panelLevels) {
+        this._dom.panelLevels.hidden = panel !== 'levels';
+      }
+      if (this._dom.panelHowto) {
+        this._dom.panelHowto.hidden = panel !== 'howto';
+      }
+      if (this._dom.panelSettings) {
+        this._dom.panelSettings.hidden = panel !== 'settings';
+      }
+      if (this._dom.panelCredits) {
+        this._dom.panelCredits.hidden = panel !== 'credits';
+      }
+    }
+
+    _syncSettingsControls() {
+      const s = this.stateManager.state.settings;
+      if (this._dom.settingAudioToggle) {
+        this._dom.settingAudioToggle.setAttribute('aria-pressed', String(s.audioEnabled));
+        this._dom.settingAudioToggle.textContent = s.audioEnabled ? 'ENABLED' : 'MUTED';
+      }
+      if (this._dom.settingVolume) {
+        this._dom.settingVolume.value = String(s.masterVolume);
+      }
+      if (this._dom.settingVolumeValue) {
+        this._dom.settingVolumeValue.textContent = `${s.masterVolume}%`;
+      }
+      if (this._dom.settingFxQuality) {
+        this._dom.settingFxQuality.value = s.fxQuality;
+      }
+      if (this._dom.settingGridToggle) {
+        this._dom.settingGridToggle.setAttribute('aria-pressed', String(s.showGrid));
+        this._dom.settingGridToggle.textContent = s.showGrid ? 'VISIBLE' : 'HIDDEN';
+      }
+      if (this._dom.settingMotionToggle) {
+        this._dom.settingMotionToggle.setAttribute('aria-pressed', String(s.reducedMotion));
+        this._dom.settingMotionToggle.textContent = s.reducedMotion ? 'ON' : 'OFF';
+      }
     }
 
     _syncTelemetry() {
       const state = this.stateManager.state;
       if (this._dom.fpsReadout) {
         this._dom.fpsReadout.textContent = state.fps > 0 ? String(state.fps) : '--';
+      }
+      if (this._dom.menuFpsChip) {
+        this._dom.menuFpsChip.textContent = state.fps > 0 ? `${state.fps} HZ` : 'SYNC';
       }
       if (this._dom.resolutionReadout) {
         const vp = state.viewport;
@@ -1853,12 +2642,38 @@
       fpsReadout: document.getElementById('fps-readout'),
       resolutionReadout: document.getElementById('resolution-readout'),
       phaseReadout: document.getElementById('phase-readout'),
+      btnMenu: document.getElementById('btn-menu'),
       btnAudio: document.getElementById('btn-audio'),
       btnPause: document.getElementById('btn-pause'),
       btnRestart: document.getElementById('btn-restart'),
+      mainMenuOverlay: document.getElementById('main-menu-overlay'),
+      menuHome: document.getElementById('menu-home'),
+      menuFpsChip: document.getElementById('menu-fps-chip'),
+      menuAudioBadge: document.getElementById('menu-audio-badge'),
+      startChamberSub: document.getElementById('start-chamber-sub'),
+      btnMenuStart: document.getElementById('btn-menu-start'),
+      btnMenuLevels: document.getElementById('btn-menu-levels'),
+      btnMenuHowto: document.getElementById('btn-menu-howto'),
+      btnMenuSettings: document.getElementById('btn-menu-settings'),
+      btnMenuCredits: document.getElementById('btn-menu-credits'),
+      subpanelBackdrop: document.getElementById('menu-subpanel-backdrop'),
+      panelLevels: document.getElementById('menu-panel-levels'),
+      panelHowto: document.getElementById('menu-panel-howto'),
+      panelSettings: document.getElementById('menu-panel-settings'),
+      panelCredits: document.getElementById('menu-panel-credits'),
+      levelGrid: document.getElementById('level-grid'),
+      closePanelButtons: document.querySelectorAll('[data-close-panel]'),
+      settingAudioToggle: document.getElementById('setting-audio-toggle'),
+      settingVolume: document.getElementById('setting-volume'),
+      settingVolumeValue: document.getElementById('setting-volume-value'),
+      settingFxQuality: document.getElementById('setting-fx-quality'),
+      settingGridToggle: document.getElementById('setting-grid-toggle'),
+      settingMotionToggle: document.getElementById('setting-motion-toggle'),
+      btnSettingsReset: document.getElementById('btn-settings-reset'),
       pauseOverlay: document.getElementById('pause-overlay'),
       btnOverlayResume: document.getElementById('btn-overlay-resume'),
       btnOverlayRestart: document.getElementById('btn-overlay-restart'),
+      btnOverlayMenu: document.getElementById('btn-overlay-menu'),
       errorOverlay: document.getElementById('error-overlay'),
       errorMessage: document.getElementById('error-message'),
       btnErrorRetry: document.getElementById('btn-error-retry')

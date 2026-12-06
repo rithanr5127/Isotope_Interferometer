@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#050814">
+  <meta name="theme-color" content="#040712">
   <meta name="description" content="G0692: Isotope Interferometer — Futuristic scientific optical-wave space-puzzle simulation.">
   <title>G0692: ISOTOPE INTERFEROMETER</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <main id="game-shell" class="lab-shell" data-state="boot">
+  <main id="game-shell" class="lab-shell" data-state="boot" data-fx="high" data-motion="full">
     <header class="lab-hud-top" aria-label="Laboratory Instrument Controls">
       <div class="hud-brand">
         <span class="designation-badge">G0692</span>
@@ -39,6 +39,14 @@
       </div>
 
       <div class="hud-controls">
+        <button
+          type="button"
+          id="btn-menu"
+          class="lab-btn"
+          title="Return to Facility Main Menu (Esc)"
+        >
+          <span class="btn-label">MENU</span>
+        </button>
         <button
           type="button"
           id="btn-audio"
@@ -76,20 +84,308 @@
         tabindex="0"
       ></canvas>
 
+      <!-- ================================================================
+           PHASE 02: CINEMATIC SCIENTIFIC FACILITY MAIN MENU
+           ================================================================ -->
+      <div id="main-menu-overlay" class="menu-stage" hidden aria-label="Main Menu">
+        <div class="menu-atmosphere-vignette" aria-hidden="true"></div>
+
+        <!-- Top Facility Telemetry Strip -->
+        <div class="menu-topbar">
+          <div class="facility-tag">
+            <span class="signal-dot" aria-hidden="true"></span>
+            <span>SECTOR G0692 // CYCLOTRON CONTAINMENT BAY</span>
+          </div>
+          <div class="facility-metrics">
+            <span class="metric-chip" id="menu-core-status">CORE LOCK: NOMINAL</span>
+            <span class="metric-chip metric-chip-violet" id="menu-fps-chip">60 HZ</span>
+          </div>
+        </div>
+
+        <!-- Primary Home Command Deck -->
+        <div id="menu-home" class="menu-home-layout">
+          <div class="menu-hero">
+            <p class="hero-kicker">QUANTUM OPTICS &amp; WAVE INTERFEROMETRY</p>
+            <h2 class="hero-title" aria-label="Isotope Interferometer">
+              <span class="title-line title-line-metal">ISOTOPE</span>
+              <span class="title-line title-line-energy">INTERFEROMETER</span>
+            </h2>
+            <div class="hero-divider" aria-hidden="true">
+              <span class="divider-node"></span>
+              <span class="divider-beam"></span>
+              <span class="divider-node divider-node-violet"></span>
+            </div>
+            <p class="hero-tagline">
+              Stabilize coherent isotope beams through precision phase-locked chambers.
+            </p>
+          </div>
+
+          <nav class="menu-deck glass-panel" aria-label="Primary Navigation">
+            <div class="panel-header-strip">
+              <span class="panel-code">CMD-01 // COMMAND INTERFACE</span>
+              <span class="panel-led" aria-hidden="true"></span>
+            </div>
+
+            <div class="menu-nav-list">
+              <button type="button" id="btn-menu-start" class="menu-item-btn menu-item-primary">
+                <span class="menu-item-index">01</span>
+                <span class="menu-item-body">
+                  <span class="menu-item-title">START GAME</span>
+                  <span class="menu-item-sub" id="start-chamber-sub">LAUNCH CHAMBER 00 // CALIBRATION BENCH</span>
+                </span>
+                <span class="menu-item-arrow" aria-hidden="true">›</span>
+              </button>
+
+              <button type="button" id="btn-menu-levels" class="menu-item-btn" data-panel="levels">
+                <span class="menu-item-index">02</span>
+                <span class="menu-item-body">
+                  <span class="menu-item-title">LEVEL SELECTION</span>
+                  <span class="menu-item-sub">SELECT CONTAINMENT CHAMBER &amp; WAVELENGTH</span>
+                </span>
+                <span class="menu-item-arrow" aria-hidden="true">›</span>
+              </button>
+
+              <button type="button" id="btn-menu-howto" class="menu-item-btn" data-panel="howto">
+                <span class="menu-item-index">03</span>
+                <span class="menu-item-body">
+                  <span class="menu-item-title">HOW TO PLAY</span>
+                  <span class="menu-item-sub">INTERFEROMETRY BRIEFING &amp; CONTROLS</span>
+                </span>
+                <span class="menu-item-arrow" aria-hidden="true">›</span>
+              </button>
+
+              <button type="button" id="btn-menu-settings" class="menu-item-btn" data-panel="settings">
+                <span class="menu-item-index">04</span>
+                <span class="menu-item-body">
+                  <span class="menu-item-title">SETTINGS</span>
+                  <span class="menu-item-sub">AUDIO, GRAPHICS &amp; CALIBRATION PREFERENCES</span>
+                </span>
+                <span class="menu-item-arrow" aria-hidden="true">›</span>
+              </button>
+
+              <button type="button" id="btn-menu-credits" class="menu-item-btn" data-panel="credits">
+                <span class="menu-item-index">05</span>
+                <span class="menu-item-body">
+                  <span class="menu-item-title">CREDITS</span>
+                  <span class="menu-item-sub">FACILITY ARCHITECTURE &amp; ATTRIBUTION</span>
+                </span>
+                <span class="menu-item-arrow" aria-hidden="true">›</span>
+              </button>
+            </div>
+
+            <div class="menu-deck-footer">
+              <span>ENGINE v0.2.0</span>
+              <span id="menu-audio-badge">AUDIO: ACTIVE</span>
+            </div>
+          </nav>
+        </div>
+
+        <!-- Modal Sub-Panel Container -->
+        <div id="menu-subpanel-backdrop" class="subpanel-backdrop" hidden>
+          <!-- Level Selection Panel -->
+          <section
+            id="menu-panel-levels"
+            class="subpanel glass-panel"
+            hidden
+            aria-labelledby="heading-levels"
+          >
+            <header class="subpanel-header">
+              <div>
+                <p class="panel-code">SEC-02 // CHAMBER DIRECTORY</p>
+                <h3 id="heading-levels" class="subpanel-title">LEVEL SELECTION</h3>
+              </div>
+              <button type="button" class="lab-btn subpanel-close" data-close-panel>BACK</button>
+            </header>
+            <div class="subpanel-body">
+              <p class="subpanel-intro">
+                Select an optical containment chamber to initialize its specific laser wavelength and harmonic bench configuration.
+              </p>
+              <div id="level-grid" class="level-grid" role="list"></div>
+            </div>
+          </section>
+
+          <!-- How to Play Panel -->
+          <section
+            id="menu-panel-howto"
+            class="subpanel glass-panel"
+            hidden
+            aria-labelledby="heading-howto"
+          >
+            <header class="subpanel-header">
+              <div>
+                <p class="panel-code">SEC-03 // OPERATOR MANUAL</p>
+                <h3 id="heading-howto" class="subpanel-title">HOW TO PLAY</h3>
+              </div>
+              <button type="button" class="lab-btn subpanel-close" data-close-panel>BACK</button>
+            </header>
+            <div class="subpanel-body briefing-grid">
+              <article class="briefing-card">
+                <span class="briefing-step">01 // COHERENT OPTICS</span>
+                <h4>ALIGN THE INTERFEROMETER</h4>
+                <p>
+                  Each chamber splits a coherent laser into reference (cyan) and sample (violet) arms. Track live phase difference <code>Δφ</code> and fringe visibility inside the central beam splitter.
+                </p>
+              </article>
+              <article class="briefing-card">
+                <span class="briefing-step">02 // PROBE &amp; FIELD INTERACTION</span>
+                <h4>INSPECT WITH POINTER</h4>
+                <p>
+                  Move your cursor or finger across the optical bench to project an alignment raycast to the containment boundary and perturb energized isotope motes. Click or drag to emit calibration pulses.
+                </p>
+              </article>
+              <article class="briefing-card">
+                <span class="briefing-step">03 // FACILITY CONTROLS</span>
+                <h4>KEYBOARD &amp; TOUCH</h4>
+                <ul class="key-list">
+                  <li><kbd>Space</kbd> / <kbd>P</kbd> — Pause or resume chamber simulation</li>
+                  <li><kbd>R</kbd> — Recalibrate and restart active chamber</li>
+                  <li><kbd>M</kbd> — Mute or unmute procedural audio</li>
+                  <li><kbd>Esc</kbd> — Close active panel or return to Main Menu</li>
+                </ul>
+              </article>
+            </div>
+          </section>
+
+          <!-- Settings Panel -->
+          <section
+            id="menu-panel-settings"
+            class="subpanel glass-panel"
+            hidden
+            aria-labelledby="heading-settings"
+          >
+            <header class="subpanel-header">
+              <div>
+                <p class="panel-code">SEC-04 // INSTRUMENTATION</p>
+                <h3 id="heading-settings" class="subpanel-title">SETTINGS</h3>
+              </div>
+              <button type="button" class="lab-btn subpanel-close" data-close-panel>BACK</button>
+            </header>
+            <div class="subpanel-body settings-list">
+              <div class="setting-row">
+                <div class="setting-meta">
+                  <label for="setting-audio-toggle" class="setting-label">SYNTHESIZED AUDIO</label>
+                  <span class="setting-desc">Enable procedural Web Audio harmonics and UI feedback</span>
+                </div>
+                <button
+                  type="button"
+                  id="setting-audio-toggle"
+                  class="lab-btn setting-toggle"
+                  aria-pressed="true"
+                >ENABLED</button>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-meta">
+                  <label for="setting-volume" class="setting-label">MASTER GAIN</label>
+                  <span class="setting-desc">Output level for chamber pulses and interface tones</span>
+                </div>
+                <div class="range-wrap">
+                  <input type="range" id="setting-volume" min="0" max="100" step="5" value="70">
+                  <span id="setting-volume-value" class="range-readout">70%</span>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-meta">
+                  <label for="setting-fx-quality" class="setting-label">OPTICAL FX QUALITY</label>
+                  <span class="setting-desc">Controls starfield density, energy streams, and glow passes</span>
+                </div>
+                <select id="setting-fx-quality" class="lab-select">
+                  <option value="high">HIGH (FULL FACILITY)</option>
+                  <option value="balanced">BALANCED (MOBILE / ECO)</option>
+                </select>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-meta">
+                  <label for="setting-grid-toggle" class="setting-label">CALIBRATION GRID OVERLAY</label>
+                  <span class="setting-desc">Render metric vernier lines inside the optical chamber</span>
+                </div>
+                <button
+                  type="button"
+                  id="setting-grid-toggle"
+                  class="lab-btn setting-toggle"
+                  aria-pressed="true"
+                >VISIBLE</button>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-meta">
+                  <label for="setting-motion-toggle" class="setting-label">REDUCED UI MOTION</label>
+                  <span class="setting-desc">Minimize title shimmer and panel transition motion</span>
+                </div>
+                <button
+                  type="button"
+                  id="setting-motion-toggle"
+                  class="lab-btn setting-toggle"
+                  aria-pressed="false"
+                >OFF</button>
+              </div>
+
+              <div class="settings-footer">
+                <button type="button" id="btn-settings-reset" class="lab-btn lab-btn-accent">RESET DEFAULTS</button>
+                <button type="button" class="lab-btn lab-btn-primary" data-close-panel>APPLY &amp; CLOSE</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Credits Panel -->
+          <section
+            id="menu-panel-credits"
+            class="subpanel glass-panel"
+            hidden
+            aria-labelledby="heading-credits"
+          >
+            <header class="subpanel-header">
+              <div>
+                <p class="panel-code">SEC-05 // FACILITY DOSSIER</p>
+                <h3 id="heading-credits" class="subpanel-title">CREDITS</h3>
+              </div>
+              <button type="button" class="lab-btn subpanel-close" data-close-panel>BACK</button>
+            </header>
+            <div class="subpanel-body credits-grid">
+              <div class="credit-block">
+                <span class="credit-role">PROJECT DESIGNATION</span>
+                <p class="credit-val">G0692: ISOTOPE INTERFEROMETER</p>
+              </div>
+              <div class="credit-block">
+                <span class="credit-role">ARCHITECTURE &amp; ENGINE</span>
+                <p class="credit-val">Pure HTML5 Canvas 2D · Fixed-Step Optical Physics · Web Audio Synthesis</p>
+              </div>
+              <div class="credit-block">
+                <span class="credit-role">BUILD SPECIFICATION</span>
+                <p class="credit-val">Zero External Libraries · Four-File Architecture · Desktop &amp; Mobile Ready</p>
+              </div>
+              <div class="credit-block">
+                <span class="credit-role">ACTIVE MILESTONE</span>
+                <p class="credit-val">Phase 02 — Cinematic Facility Main Menu &amp; Interface System</p>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <footer class="menu-bottom-hint">
+          <span>MOVE POINTER TO PERTURB CONTAINMENT FIELD · CLICK TO EMIT PULSE</span>
+        </footer>
+      </div>
+
+      <!-- Pause Overlay -->
       <div id="pause-overlay" class="lab-overlay" hidden aria-live="polite">
-        <div class="overlay-panel">
+        <div class="overlay-panel glass-panel">
           <p class="overlay-kicker">SIMULATION SUSPENDED</p>
           <h2 class="overlay-heading">CHAMBER STANDBY</h2>
           <p class="overlay-copy">Optical wave integration is paused. Resume to continue interferometer telemetry.</p>
           <div class="overlay-actions">
             <button type="button" id="btn-overlay-resume" class="lab-btn lab-btn-primary">RESUME</button>
             <button type="button" id="btn-overlay-restart" class="lab-btn">RECALIBRATE</button>
+            <button type="button" id="btn-overlay-menu" class="lab-btn lab-btn-accent">MAIN MENU</button>
           </div>
         </div>
       </div>
 
+      <!-- Fatal Error Overlay -->
       <div id="error-overlay" class="lab-overlay lab-overlay-error" hidden role="alert">
-        <div class="overlay-panel overlay-panel-error">
+        <div class="overlay-panel overlay-panel-error glass-panel">
           <p class="overlay-kicker">SYSTEM FAULT // HALT</p>
           <h2 class="overlay-heading">INTERFEROMETER INITIALIZATION ERROR</h2>
           <p class="overlay-copy" id="error-message">An unexpected runtime fault occurred.</p>
