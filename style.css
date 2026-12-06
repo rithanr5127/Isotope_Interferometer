@@ -1,0 +1,426 @@
+/* ==========================================================================
+   G0692: ISOTOPE INTERFEROMETER — Laboratory Interface Stylesheet
+   Palette: Deep Navy, Metallic Surfaces, Cyan Energy, Violet Highlights
+   ========================================================================== */
+
+:root {
+  --bg-void: #040712;
+  --bg-navy: #080e21;
+  --bg-chamber: #0b132b;
+
+  --metal-dark: #11182c;
+  --metal-mid: #1a243e;
+  --metal-light: #243254;
+  --metal-border: #33456b;
+  --metal-highlight: #6f84ad;
+
+  --text-primary: #e4ecff;
+  --text-secondary: #8ea2cc;
+  --text-muted: #5a6d94;
+
+  --cyan-core: #00f0ff;
+  --cyan-soft: rgba(0, 240, 255, 0.16);
+  --cyan-glow: rgba(0, 240, 255, 0.42);
+
+  --violet-core: #9d4edd;
+  --violet-bright: #c77dff;
+  --violet-soft: rgba(157, 78, 221, 0.2);
+
+  --status-ok: #00e6a8;
+  --status-warn: #ffb703;
+  --status-err: #ff4d6d;
+
+  --font-ui: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "Cascadia Code", "JetBrains Mono", Consolas, "Courier New", monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background-color: var(--bg-void);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overscroll-behavior: none;
+}
+
+/* Full-screen responsive laboratory shell */
+.lab-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  padding:
+    env(safe-area-inset-top, 0px)
+    env(safe-area-inset-right, 0px)
+    env(safe-area-inset-bottom, 0px)
+    env(safe-area-inset-left, 0px);
+  background: radial-gradient(circle at 50% 0%, #101a38 0%, var(--bg-void) 70%);
+}
+
+/* Top metallic instrument console bar */
+.lab-hud-top {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.6rem 1rem;
+  background: linear-gradient(180deg, var(--metal-mid) 0%, var(--metal-dark) 100%);
+  border-top: 1px solid rgba(111, 132, 173, 0.28);
+  border-bottom: 1px solid var(--metal-border);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 6px 22px rgba(0, 0, 0, 0.55);
+  z-index: 10;
+}
+
+.hud-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.designation-badge {
+  flex: 0 0 auto;
+  padding: 0.28rem 0.55rem;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--cyan-core);
+  background: linear-gradient(180deg, rgba(0, 240, 255, 0.14), rgba(0, 240, 255, 0.05));
+  border: 1px solid rgba(0, 240, 255, 0.45);
+  border-radius: 4px;
+  box-shadow: 0 0 12px rgba(0, 240, 255, 0.18);
+}
+
+.title-group {
+  min-width: 0;
+}
+
+.lab-title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lab-subtitle {
+  margin: 0.1rem 0 0;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Telemetry Strip */
+.hud-telemetry {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.3rem 0.65rem;
+  background: rgba(4, 7, 18, 0.62);
+  border: 1px solid rgba(51, 69, 107, 0.75);
+  border-radius: 6px;
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.55);
+}
+
+.telemetry-cell {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  padding-right: 0.65rem;
+  border-right: 1px solid rgba(51, 69, 107, 0.45);
+}
+
+.telemetry-cell:last-child {
+  padding-right: 0;
+  border-right: none;
+}
+
+.telemetry-label {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+.telemetry-value {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--cyan-core);
+  font-variant-numeric: tabular-nums;
+}
+
+.status-pill {
+  padding: 0.1rem 0.42rem;
+  border-radius: 3px;
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  background: rgba(0, 240, 255, 0.1);
+  border: 1px solid rgba(0, 240, 255, 0.35);
+}
+
+.lab-shell[data-state="running"] .status-pill {
+  color: var(--status-ok);
+  background: rgba(0, 230, 168, 0.12);
+  border-color: rgba(0, 230, 168, 0.4);
+}
+
+.lab-shell[data-state="paused"] .status-pill {
+  color: var(--status-warn);
+  background: rgba(255, 183, 3, 0.12);
+  border-color: rgba(255, 183, 3, 0.45);
+}
+
+.lab-shell[data-state="error"] .status-pill {
+  color: var(--status-err);
+  background: rgba(255, 77, 109, 0.14);
+  border-color: rgba(255, 77, 109, 0.5);
+}
+
+/* Instrument Controls */
+.hud-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.lab-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.42rem;
+  min-height: 34px;
+  padding: 0.38rem 0.78rem;
+  font-family: var(--font-mono);
+  font-size: 0.73rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--text-primary);
+  background: linear-gradient(180deg, var(--metal-light) 0%, var(--metal-mid) 100%);
+  border: 1px solid var(--metal-border);
+  border-radius: 5px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 2px 6px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  transition:
+    border-color 140ms ease,
+    box-shadow 140ms ease,
+    background 140ms ease,
+    transform 80ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.lab-btn:hover {
+  border-color: var(--cyan-core);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 0 12px rgba(0, 240, 255, 0.22);
+}
+
+.lab-btn:active {
+  transform: translateY(1px);
+}
+
+.lab-btn:focus-visible {
+  outline: 2px solid var(--cyan-core);
+  outline-offset: 2px;
+}
+
+.lab-btn-accent {
+  border-color: rgba(157, 78, 221, 0.65);
+  background: linear-gradient(180deg, rgba(157, 78, 221, 0.28) 0%, rgba(26, 36, 62, 0.95) 100%);
+}
+
+.lab-btn-accent:hover {
+  border-color: var(--violet-bright);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 0 14px rgba(157, 78, 221, 0.36);
+}
+
+.lab-btn-primary {
+  color: #031118;
+  border-color: var(--cyan-core);
+  background: linear-gradient(180deg, #3df5ff 0%, #00c4d4 100%);
+  box-shadow: 0 0 16px var(--cyan-glow);
+}
+
+.lab-btn-primary:hover {
+  background: linear-gradient(180deg, #6ff8ff 0%, #10d8e8 100%);
+}
+
+.btn-indicator {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: var(--status-ok);
+  box-shadow: 0 0 8px var(--status-ok);
+}
+
+.lab-btn[aria-pressed="true"] .btn-indicator {
+  background-color: var(--text-muted);
+  box-shadow: none;
+}
+
+/* Main Optical Chamber Viewport */
+.chamber-viewport {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+  background-color: var(--bg-void);
+}
+
+#game-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  outline: none;
+  cursor: crosshair;
+}
+
+/* Overlays (Paused / Fault / Noscript) */
+.lab-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem;
+  background: rgba(4, 7, 18, 0.72);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  z-index: 20;
+}
+
+.lab-overlay[hidden] {
+  display: none;
+}
+
+.overlay-panel {
+  width: min(440px, 100%);
+  padding: 1.5rem 1.65rem;
+  background: linear-gradient(180deg, rgba(26, 36, 62, 0.96) 0%, rgba(11, 19, 43, 0.98) 100%);
+  border: 1px solid var(--metal-border);
+  border-top-color: var(--cyan-core);
+  border-radius: 8px;
+  box-shadow:
+    0 20px 50px rgba(0, 0, 0, 0.75),
+    0 0 28px rgba(0, 240, 255, 0.14);
+}
+
+.overlay-panel-error {
+  border-top-color: var(--status-err);
+  box-shadow:
+    0 20px 50px rgba(0, 0, 0, 0.8),
+    0 0 28px rgba(255, 77, 109, 0.22);
+}
+
+.overlay-kicker {
+  margin: 0 0 0.35rem;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.14em;
+  color: var(--cyan-core);
+}
+
+.overlay-panel-error .overlay-kicker {
+  color: var(--status-err);
+}
+
+.overlay-heading {
+  margin: 0 0 0.65rem;
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-primary);
+}
+
+.overlay-copy {
+  margin: 0 0 1.25rem;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.overlay-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+/* Tablet & Mobile Responsive Layout */
+@media (max-width: 900px) {
+  .lab-hud-top {
+    flex-wrap: wrap;
+    gap: 0.55rem;
+    padding: 0.5rem 0.75rem;
+  }
+
+  .hud-brand {
+    flex: 1 1 auto;
+  }
+
+  .hud-telemetry {
+    order: 3;
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+
+@media (max-width: 640px) {
+  .lab-title {
+    font-size: 0.82rem;
+    letter-spacing: 0.1em;
+  }
+
+  .lab-subtitle {
+    font-size: 0.62rem;
+  }
+
+  .telemetry-desktop-only {
+    display: none;
+  }
+
+  .hud-controls {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .lab-btn {
+    flex: 1 1 auto;
+    min-height: 36px;
+    padding: 0.35rem 0.5rem;
+    font-size: 0.68rem;
+  }
+}

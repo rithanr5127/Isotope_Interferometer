@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#050814">
+  <meta name="description" content="G0692: Isotope Interferometer — Futuristic scientific optical-wave space-puzzle simulation.">
+  <title>G0692: ISOTOPE INTERFEROMETER</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="game-shell" class="lab-shell" data-state="boot">
+    <header class="lab-hud-top" aria-label="Laboratory Instrument Controls">
+      <div class="hud-brand">
+        <span class="designation-badge">G0692</span>
+        <div class="title-group">
+          <h1 class="lab-title">ISOTOPE INTERFEROMETER</h1>
+          <p class="lab-subtitle" id="chamber-readout">CHAMBER 00 // CALIBRATION BENCH</p>
+        </div>
+      </div>
+
+      <div class="hud-telemetry" aria-live="polite">
+        <div class="telemetry-cell">
+          <span class="telemetry-label">STATUS</span>
+          <span class="telemetry-value status-pill" id="status-readout">BOOT</span>
+        </div>
+        <div class="telemetry-cell">
+          <span class="telemetry-label">FPS</span>
+          <span class="telemetry-value" id="fps-readout">--</span>
+        </div>
+        <div class="telemetry-cell telemetry-desktop-only">
+          <span class="telemetry-label">VIEWPORT</span>
+          <span class="telemetry-value" id="resolution-readout">--</span>
+        </div>
+        <div class="telemetry-cell telemetry-desktop-only">
+          <span class="telemetry-label">PHASE Δφ</span>
+          <span class="telemetry-value" id="phase-readout">0.00 rad</span>
+        </div>
+      </div>
+
+      <div class="hud-controls">
+        <button
+          type="button"
+          id="btn-audio"
+          class="lab-btn"
+          aria-pressed="false"
+          title="Toggle laboratory audio (M)"
+        >
+          <span class="btn-indicator" aria-hidden="true"></span>
+          <span class="btn-label">AUDIO: ON</span>
+        </button>
+        <button
+          type="button"
+          id="btn-pause"
+          class="lab-btn"
+          aria-pressed="false"
+          title="Pause or resume simulation (Space / P)"
+        >
+          <span class="btn-label">PAUSE</span>
+        </button>
+        <button
+          type="button"
+          id="btn-restart"
+          class="lab-btn lab-btn-accent"
+          title="Recalibrate and restart chamber (R)"
+        >
+          <span class="btn-label">RECALIBRATE</span>
+        </button>
+      </div>
+    </header>
+
+    <section class="chamber-viewport" id="chamber-viewport" aria-label="Interferometer Optical Chamber">
+      <canvas
+        id="game-canvas"
+        aria-label="Isotope Interferometer Simulation Canvas"
+        tabindex="0"
+      ></canvas>
+
+      <div id="pause-overlay" class="lab-overlay" hidden aria-live="polite">
+        <div class="overlay-panel">
+          <p class="overlay-kicker">SIMULATION SUSPENDED</p>
+          <h2 class="overlay-heading">CHAMBER STANDBY</h2>
+          <p class="overlay-copy">Optical wave integration is paused. Resume to continue interferometer telemetry.</p>
+          <div class="overlay-actions">
+            <button type="button" id="btn-overlay-resume" class="lab-btn lab-btn-primary">RESUME</button>
+            <button type="button" id="btn-overlay-restart" class="lab-btn">RECALIBRATE</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="error-overlay" class="lab-overlay lab-overlay-error" hidden role="alert">
+        <div class="overlay-panel overlay-panel-error">
+          <p class="overlay-kicker">SYSTEM FAULT // HALT</p>
+          <h2 class="overlay-heading">INTERFEROMETER INITIALIZATION ERROR</h2>
+          <p class="overlay-copy" id="error-message">An unexpected runtime fault occurred.</p>
+          <div class="overlay-actions">
+            <button type="button" id="btn-error-retry" class="lab-btn lab-btn-primary">REINITIALIZE</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <noscript>
+      <div class="lab-overlay">
+        <div class="overlay-panel overlay-panel-error">
+          <p class="overlay-kicker">ENVIRONMENT REQUIREMENT</p>
+          <h2 class="overlay-heading">JAVASCRIPT REQUIRED</h2>
+          <p class="overlay-copy">G0692: Isotope Interferometer requires JavaScript and HTML5 Canvas to execute.</p>
+        </div>
+      </div>
+    </noscript>
+  </main>
+
+  <script defer src="game.js"></script>
+</body>
+</html>
